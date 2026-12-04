@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0 (unreleased)
+
+- Add local class/instance `supported_methods` and `supports?` discovery for all
+  providers; checks describe implemented methods, not model or account access.
+- Add Gemini `image_input` and `pdf_input` helpers for local files and HTTP/HTTPS
+  URLs, producing native blocks for chat and streaming with no new dependencies.
+- Redact client/configuration inspection across providers without changing
+  credential readers or authentication behavior.
+- Document and test existing Gemini structured-output and native search/URL-context
+  passthrough; preserve result envelopes and debug-only metadata.
+
 ## 1.4.0 (2026-11-24)
 
 - Add Claude image/PDF content-block helpers for local files and URLs, including

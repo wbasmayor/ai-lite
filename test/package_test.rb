@@ -42,6 +42,12 @@ class PackageTest < Minitest::Test
                 abort "Missing #{name}.#{method}" unless client.respond_to?(method)
               end
               abort "Missing chat model" unless client.model
+              abort "Discovery mismatch" unless client.supported_methods == AiLite.const_get(name).supported_methods
+              abort "Missing discovery" unless client.supports?(:chat)
+              abort "Inspection leaked credentials" if client.inspect.include?("package-test-key")
+              if name == :Gemini
+                abort "Missing media helper" unless client.pdf_input(url: "https://example.com/a.pdf")["type"] == "document"
+              end
             end
           RUBY
         )

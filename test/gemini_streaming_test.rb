@@ -54,6 +54,34 @@ class GeminiStreamingTest < Minitest::Test
   ensure
     Net::HTTP.define_singleton_method(:start, original)
   end
+  def test_media_tools_and_structured_output_passthrough_in_streams
+    input = [@client.pdf_input(url: "https://example.com/report.pdf"),
+             @client.image_input(url: "https://example.com/photo.png")]
+    tools = [{ type: "google_search" }, { type: "url_context" }]
+    format = { type: "text", mime_type: "application/json", schema: { type: "object" } }
+    # Test separate documented workflows; do not imply every model supports
+    # combining schema constraints with built-in tools.
+    [{ tools: tools }, { options: { response_format: format } }].each do |kwargs|
+      before = Marshal.dump([input, kwargs])
+      with_http([start, delta('{"ok":'), delta('true}'), finish]) do |http, _|
+        chunks = []
+        result = @client.chat_stream(input, **kwargs) { |text| chunks << text }
+        payload = JSON.parse(http.request_received.body)
+        assert_equal JSON.parse(JSON.generate(input)), payload["input"]
+        if kwargs[:tools]
+          assert_equal JSON.parse(JSON.generate(tools)), payload["tools"]
+        else
+          assert_equal JSON.parse(JSON.generate(format)), payload["response_format"]
+        end
+        assert_equal ['{"ok":', 'true}'], chunks
+        assert_equal({ "ok" => true }, result["content"])
+        assert_nil result["raw"]
+        assert_nil result["error"]
+      end
+      assert_equal before, Marshal.dump([input, kwargs])
+    end
+  end
+
   def test_incremental_delivery_request_options_and_partial_terminal_resource
     options = { "stream" => false, generation_config: { temperature: 0.2 } }
     original = Marshal.dump(options)

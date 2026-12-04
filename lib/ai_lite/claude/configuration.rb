@@ -1,3 +1,5 @@
+require_relative "../inspection"
+
 class AiLite
   class Claude
     API_BASE_URL = "https://api.anthropic.com/v1".freeze
@@ -7,6 +9,7 @@ class AiLite
     DEFAULT_MAX_OUTPUT_TOKENS = 2000
 
     class Configuration
+      include Inspection
       attr_accessor :api_key, :model, :api_version, :workspace_id, :timeout, :max_output_tokens
 
       def initialize

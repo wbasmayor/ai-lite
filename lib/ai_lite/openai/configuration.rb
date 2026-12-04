@@ -1,3 +1,5 @@
+require_relative "../inspection"
+
 class AiLite
   class OpenAI
     API_BASE_URL = "https://api.openai.com/v1".freeze
@@ -31,6 +33,7 @@ class AiLite
     }.freeze
 
     class Configuration
+      include Inspection
       attr_accessor :api_key, :model, :moderation_model, :embedding_model, :image_model, :speech_model, :speech_voice, :transcription_model, :timeout, :max_output_tokens
 
       def initialize

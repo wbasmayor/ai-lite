@@ -66,6 +66,9 @@ media input and a YouTube helper. The provider support table lists the available
   - [Gemini usage](#gemini-usage)
   - [Gemini configuration](#gemini-configuration)
   - [Gemini chat](#gemini-chat)
+  - [Gemini image and PDF inputs](#gemini-image-and-pdf-inputs)
+  - [Gemini structured output](#gemini-structured-output)
+  - [Gemini search and URL context](#gemini-search-and-url-context)
   - [Gemini streaming](#gemini-streaming)
   - [Gemini function calling](#gemini-function-calling)
   - [Gemini token counting](#gemini-token-counting)
@@ -111,7 +114,33 @@ Set the API key for the provider you use: `OPENAI_API_KEY`, `GEMINI_API_KEY`, or
 | `youtube` | No | Yes | Not implemented |
 | `embed`, `image`, `speak`, `transcribe` | Yes | Yes | Not implemented |
 | `moderate` | Yes | Not implemented | Not implemented |
-| `image_input`, `pdf_input` block helpers | No | No | Yes |
+| `image_input`, `pdf_input` block helpers | No | Yes (v1.5.0) | Yes |
+
+Starting in v1.5.0, list implemented operations without credentials or a request:
+
+```ruby
+AiLite::Gemini.supported_methods
+# => [:chat, :chat_stream, :count_tokens, :available_models, :model_available?,
+#     :configured_models, :check_configured_models, :youtube, :embed, :image,
+#     :speak, :transcribe, :image_input, :pdf_input]
+
+AiLite::Gemini.supports?(:pdf_input) # => true
+AiLite::OpenAI.supports?("youtube") # => false
+
+# The same helpers are available on configured client instances:
+gemini = AiLite::Gemini.new
+gemini.supports?(:chat)             # => true
+```
+
+These helpers report the gem's implemented operations, including input and model
+helpers. They exclude configuration readers, discovery methods, and inherited Ruby
+methods. They do not verify model compatibility, API access, quota, or availability.
+`supports?` accepts strings/symbols; unknown names and other values return false.
+`methods` and `respond_to?` retain their normal Ruby behavior.
+
+Client and configuration `inspect` output omits instance state to avoid exposing
+credentials or custom headers. Explicit readers such as `api_key` and `headers`
+remain available; inspecting those values directly is not redacted.
 
 Unsupported provider methods are absent and raise Ruby's `NoMethodError` if called.
 Configure providers during application startup; do not mutate shared configuration
@@ -948,6 +977,109 @@ constructing a client without a key raises `ArgumentError`.
 Use `chat_stream` for streaming; `chat` rejects
 `stream: true`. Both methods reject `background: true` before sending a request.
 Legacy `AiLite` entry points still use OpenAI.
+
+### Gemini image and PDF inputs
+
+Starting in v1.5.0, `image_input` and `pdf_input` build native Interactions blocks
+for `chat` and `chat_stream`:
+
+```ruby
+gemini = AiLite::Gemini.new
+image = gemini.image_input(path: "photo.png")
+pdf = gemini.pdf_input(path: "report.pdf")
+input = [pdf, image, { type: "text", text: "Summarize the report and describe the image." }]
+
+result = gemini.chat(input)
+puts result["content"]
+gemini.chat_stream(input) { |delta| print delta }
+
+# Class helpers need no API key or network request:
+AiLite::Gemini.image_input(url: "https://example.com/photo.jpg")
+AiLite::Gemini.image_input(url: "https://example.com/download", mime_type: "image/png")
+AiLite::Gemini.pdf_input(url: "https://example.com/report.pdf")
+```
+
+Provide exactly one of `path:` or `url:`. Local files are read fully and encoded
+as base64; no upload or conversion is performed. Images support JPEG, PNG, WebP,
+HEIC, and HEIF. MIME types are inferred from extensions, or supplied with
+`mime_type:` for images, including extensionless paths/URLs. PDF paths require
+`.pdf`. URL query strings are preserved; HTTP/HTTPS URLs without embedded
+credentials are passed to Google without being fetched locally. Google validates
+remote access, file contents, model support, and request limits. Base64 increases
+request size. Invalid helper arguments raise; filesystem read errors propagate.
+
+These share Claude's common `path:`/`url:` interface, but return Gemini-native
+blocks. Claude's PDF `title:`/`citations:` options are not Gemini helper arguments.
+These Interactions blocks cannot be passed unchanged to `count_tokens`, which
+requires native `Content`/`parts` input; see [Gemini token counting](#gemini-token-counting).
+
+See Google's [image inputs](https://aistudio.google.com/docs/image-understanding)
+and [document inputs](https://aistudio.google.com/docs/document-processing).
+
+### Gemini structured output
+
+Use existing `options:` passthrough to request schema-constrained JSON:
+
+```ruby
+result = gemini.chat("Extract the name from: Hello, I am Sam.", options: {
+  response_format: {
+    type: "text", mime_type: "application/json",
+    schema: {
+      type: "object", properties: { name: { type: "string" } }, required: ["name"]
+    }
+  }
+})
+puts result["content"]["name"] unless result["error"]
+```
+
+The result envelope is unchanged: JSON-looking text is parsed into `content` as
+before. Google enforces supported schema constraints; AI Lite does not implement
+local JSON Schema validation. Use the same options with `chat_stream`; callbacks
+receive text fragments and the final successful result parses assembled JSON.
+See [structured output](https://aistudio.google.com/docs/structured-output).
+
+### Gemini search and URL context
+
+Existing `tools:` accepts Google's native built-in tools:
+
+```ruby
+result = gemini.chat("What are the latest Ruby announcements?",
+  tools: [{ type: "google_search" }], debug: true)
+
+result = gemini.chat("Summarize https://www.ruby-lang.org/en/news/",
+  tools: [{ type: "url_context" }], debug: true)
+
+# Both can be supplied when supported by the selected model:
+tools = [{ type: "google_search" }, { type: "url_context" }]
+gemini.chat_stream("Compare recent Ruby news with https://www.ruby-lang.org/en/news/",
+  tools: tools, debug: true) { |delta| print delta }
+```
+
+Google performs search/retrieval. Model support and provider limits apply.
+No local crawler, search SDK, or automatic application tool execution is added.
+The wrapper preserves native metadata under `raw` only with `debug: true`.
+For synchronous answers, inspect source annotations without changing the envelope:
+
+```ruby
+if result["raw"] && !result["error"]
+  Array(result["raw"]["steps"]).each do |step|
+    next unless step["type"] == "model_output"
+    Array(step["content"]).each do |part|
+      p part["annotations"] if part["annotations"]
+    end
+  end
+end
+```
+
+Streaming debug data contains `raw["events"]` and `raw["interaction"]`; source
+metadata may be in events rather than the terminal interaction. Inspect native
+tool steps/events for retrieval details and tool-level failures, even when the
+HTTP request succeeds. AI Lite does not normalize built-in tool outcomes into
+custom fields. These examples have fixture-based passthrough coverage; this
+release's live verification status is recorded separately.
+
+See [Google Search](https://aistudio.google.com/docs/google-search) and
+[URL context](https://aistudio.google.com/docs/url-context).
 
 ### Gemini streaming
 

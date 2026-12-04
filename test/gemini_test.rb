@@ -43,6 +43,43 @@ class GeminiTest < Minitest::Test
     Net::HTTP.define_singleton_method(:start, original)
   end
 
+  def test_media_helpers_and_native_tools_preserve_inputs_and_debug_metadata
+    input = [@client.pdf_input(url: "https://example.com/report.pdf"),
+             @client.image_input(url: "https://example.com/photo.png"),
+             { type: "text", text: "Summarize" }]
+    tools = [{ type: "google_search" }, { type: "url_context" }]
+    before = Marshal.dump([input, tools])
+    raw = body
+    raw["steps"].last["content"].first["annotations"] = [{ "type" => "url_citation", "url" => "https://example.com" }]
+    [false, true].each do |debug|
+      with_http(raw) do |http|
+        result = @client.chat(input, tools: tools, debug: debug)
+        payload = JSON.parse(http.request_received.body)
+        assert_equal JSON.parse(JSON.generate(input)), payload["input"]
+        assert_equal JSON.parse(JSON.generate(tools)), payload["tools"]
+        assert_nil result["error"]
+        assert_equal %w[content error raw response_id status], result.keys.sort
+        assert_equal "Hello", result["content"]
+        debug ? assert_equal(raw, result["raw"]) : assert_nil(result["raw"])
+      end
+    end
+    assert_equal before, Marshal.dump([input, tools])
+  end
+
+  def test_schema_constrained_request_preserves_envelope
+    format = { type: "text", mime_type: "application/json",
+               schema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] } }
+    before = Marshal.dump(format)
+    with_http(body('{"ok":true}')) do |http|
+      result = @client.chat("Return ok", options: { response_format: format })
+      assert_equal JSON.parse(JSON.generate(format)), JSON.parse(http.request_received.body)["response_format"]
+      assert_equal({ "ok" => true }, result["content"])
+      assert_nil result["raw"]
+      assert_nil result["error"]
+    end
+    assert_equal before, Marshal.dump(format)
+  end
+
   def test_string_chat_transport_and_envelope
     with_http do |http|
       result = @client.chat("Tell me a joke")

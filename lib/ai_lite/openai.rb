@@ -4,6 +4,7 @@ require "securerandom"
 require "uri"
 require_relative "version"
 require_relative "openai/configuration"
+require_relative "openai/capabilities"
 require_relative "openai/tokens"
 require_relative "openai/tool_calling"
 require_relative "openai/streaming"
@@ -11,6 +12,7 @@ require_relative "openai/models"
 
 class AiLite
   class OpenAI
+    include Inspection
     class << self
       def configuration
         @configuration ||= Configuration.new

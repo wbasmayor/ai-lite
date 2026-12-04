@@ -3,9 +3,11 @@ require "net/http"
 require "uri"
 require_relative "version"
 require_relative "gemini/configuration"
+require_relative "gemini/capabilities"
 require_relative "gemini/tokens"
 require_relative "gemini/tool_calling"
 require_relative "gemini/chat"
+require_relative "gemini/media"
 require_relative "gemini/embeddings"
 require_relative "gemini/images"
 require_relative "gemini/speech"
@@ -16,6 +18,7 @@ require_relative "gemini/models"
 
 class AiLite
   class Gemini
+    include Inspection
     class << self
       def configuration
         @configuration ||= Configuration.new

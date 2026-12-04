@@ -3,6 +3,7 @@ require "net/http"
 require "uri"
 require_relative "version"
 require_relative "claude/configuration"
+require_relative "claude/capabilities"
 require_relative "claude/tool_calling"
 require_relative "claude/chat"
 require_relative "claude/streaming"
@@ -12,6 +13,7 @@ require_relative "claude/media"
 
 class AiLite
   class Claude
+    include Inspection
     class << self
       def configuration
         @configuration ||= Configuration.new

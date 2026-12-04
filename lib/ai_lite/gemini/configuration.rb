@@ -1,3 +1,5 @@
+require_relative "../inspection"
+
 class AiLite
   class Gemini
     API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta".freeze
@@ -11,6 +13,7 @@ class AiLite
     DEFAULT_MAX_OUTPUT_TOKENS = 2000
 
     class Configuration
+      include Inspection
       attr_accessor :api_key, :model, :embedding_model, :image_model, :speech_model, :speech_voice, :transcription_model, :timeout, :max_output_tokens
 
       def initialize
