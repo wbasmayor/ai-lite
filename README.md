@@ -87,6 +87,9 @@ media input and a YouTube helper. The provider support table lists the available
   - [Claude token counting](#claude-token-counting)
   - [Claude model checks](#claude-model-checks)
   - [Claude image and PDF inputs](#claude-image-and-pdf-inputs)
+  - [Claude text documents](#claude-text-documents)
+  - [Claude web helpers](#claude-web-helpers)
+  - [Claude web streaming and continuation](#claude-web-streaming-and-continuation)
 - [Shared return format](#shared-return-format)
 - [Migrating to provider namespaces](#migrating-to-provider-namespaces)
 - [Development](#development)
@@ -115,6 +118,8 @@ Set the API key for the provider you use: `OPENAI_API_KEY`, `GEMINI_API_KEY`, or
 | `embed`, `image`, `speak`, `transcribe` | Yes | Yes | Not implemented |
 | `moderate` | Yes | Not implemented | Not implemented |
 | `image_input`, `pdf_input` block helpers | No | Yes (v1.5.0) | Yes |
+| `document_input` text block helper | No | No | Yes (v1.6.0) |
+| `read_url`, `search_web` | No | No | Yes (v1.6.0) |
 
 Starting in v1.5.0, list implemented operations without credentials or a request:
 
@@ -1827,6 +1832,161 @@ these user messages in your history when continuing a conversation.
 
 See Claude’s [vision guide](https://platform.claude.com/docs/en/build-with-claude/vision)
 and [PDF guide](https://platform.claude.com/docs/en/build-with-claude/pdf-support).
+
+### Claude text documents
+
+Starting in v1.6.0, `document_input` builds a native plain-text document block:
+
+```ruby
+document = AiLite::Claude.document_input(
+  text: "The office opens at 9 AM.", title: "Office hours", citations: true
+)
+# Or: claude.document_input(path: "notes.txt", title: "Notes", citations: true)
+history = [{ role: "user", content: [
+  document, { type: "text", text: "When does the office open?" }
+] }]
+result = claude.chat(history, max_output_tokens: 300)
+raise result["error"] if result["error"]
+puts result["content"]
+# Native citations, including document character positions:
+p result["assistant_message"]
+claude.count_tokens(history)
+claude.chat_stream(history, max_output_tokens: 300) { |text| print text }
+```
+
+Class and instance methods accept exactly one of `text:` or `path:`, optional
+string `title:`, and optional boolean `citations:`. Construction needs no API key
+or network. Paths support `Pathname` and must refer to regular files. Files are
+read as UTF-8 plain text regardless of extension; whitespace and line endings are
+preserved. Empty/whitespace-only text, invalid UTF-8, NUL bytes, and invalid
+arguments raise `ArgumentError`; file read errors propagate. Input strings are
+copied, not modified. Convert differently encoded strings to UTF-8 first.
+
+The whole file is loaded into memory and sent with the conversation. This helper
+does not parse HTML/Markdown, convert office files, perform OCR, chunk documents,
+or reduce tokens. Use the existing `pdf_input` for PDFs. Retain the document and
+unchanged `assistant_message` in explicit history for citation replay. See
+[Claude citations](https://platform.claude.com/docs/en/build-with-claude/citations).
+
+### Claude web helpers
+
+Starting in v1.6.0, `read_url` and `search_web` wrap `chat` with native Anthropic
+server tools. They return the usual result envelope, not input blocks or raw
+HTML/search-results lists. Both have class and instance entry points.
+
+```ruby
+result = claude.read_url(
+  url: "https://example.com/report", question: "Summarize the report.",
+  model: "claude-haiku-5-5", instructions: "Be concise and cite sources.",
+  max_output_tokens: 600, max_content_tokens: 8000,
+  max_uses: 1, allowed_domains: ["example.com"], citations: true
+)
+
+result = AiLite::Claude.search_web(
+  query: "Ruby release notes", max_uses: 3, max_output_tokens: 600,
+  instructions: "Prefer primary sources.", blocked_domains: ["example.net"],
+  user_location: { type: "approximate", country: "PH" },
+  options: { temperature: 0 }
+)
+raise result["error"] if result["error"]
+unless result.fetch("tool_errors", []).empty?
+  warn "Some web tools failed: #{result['tool_errors'].inspect}"
+end
+puts result["content"] # May still contain a useful partial answer.
+p result["assistant_message"] # Preserve native source citations for display/replay.
+```
+
+| Argument | Behavior |
+| --- | --- |
+| `model`, `instructions`, `max_output_tokens`, `debug`, `options` | Same meanings and precedence as `chat`; omitted values use existing defaults. |
+| `max_uses` | Positive integer; defaults to 1 for fetch and 3 for search. |
+| `allowed_domains`, `blocked_domains` | Optional arrays of domain strings; provide only one. Native domain/path matching is enforced by Anthropic. |
+| `max_content_tokens` | Fetch only: optional positive integer for fetched text size. |
+| `citations` | Fetch only: boolean, defaults to true. Search keeps native citations. |
+| `user_location` | Search only: native approximate-location hash. |
+| `tools` | Native additional tools. Explicit `tools` replaces `options[:tools]`, matching `chat`; the wrapper then appends its own tool. |
+
+Duplicate definitions of the helper's tool are rejected, even if identical. Use
+the helper arguments to configure it. `options` is for native request fields,
+not fields inside the helper tool. Arguments are not mutated. Validation failures
+return the standard error envelope with status `"unknown"`, matching `chat`.
+
+The initial tool versions are `web_fetch_20250910` and `web_search_20250305`.
+For other tool versions or specialized native tool fields, use `chat` or
+`chat_stream` with your own definitions. Helpers do not enable dynamic filtering,
+code execution, model fallback, retries, or automatic continuation.
+
+Fetch URLs must be HTTP/HTTPS without embedded credentials. Anthropic performs
+the fetching/searching; access depends on the provider, model, and account.
+Authenticated/browser-session content, private resources, and JavaScript-rendered
+pages are not guaranteed. Output limits do not limit fetched input size.
+`max_content_tokens` is an approximate text limit, not a PDF limit. Tool-use
+limits do not cap total tokens or cost; search has tool charges as well as tokens.
+See [web fetch](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool)
+and [web search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool).
+
+Completed Claude `chat`/`chat_stream` responses now add:
+
+- `stop_reason`: the native reason, such as `end_turn`, `pause_turn`, or `max_tokens`.
+- `tool_errors`: an array of native fetch/search error objects with `tool_use_id`
+  added; for example `{ "type" => "web_search_tool_result_error",
+  "error_code" => "max_uses_exceeded", "tool_use_id" => "srvtoolu_..." }`.
+
+The existing `error` behavior is unchanged. A normal `end_turn` can have nil
+`error` but nonempty `tool_errors`, because a web tool can fail inside HTTP 200.
+Check both. Empty successful search results are not errors. These additive fields
+are absent when no valid completed assistant message was received. Server tools
+never appear in application `tool_calls`; mixed application calls remain separate.
+All native blocks/citations remain in `assistant_message`; usage remains in
+`raw` with `debug: true`. `content` alone does not contain source attribution.
+
+A model can answer without executing a tool. Inspect `server_tool_use` and its
+matching `web_fetch_tool_result`/`web_search_tool_result` in `assistant_message`
+before claiming a fetch/search succeeded. The helper does not infer execution
+from a plain-text answer or automatically retry when no tool was used.
+
+### Claude web streaming and continuation
+
+Use existing `chat_stream` with native tools. The following recipe exactly
+matches `search_web(query: query, max_uses: 3)` before optional chat settings:
+
+```ruby
+query = "Ruby release notes"
+history = [{ role: "user", content: "Use the web_search tool to search the web for: #{query}" }]
+tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 3 }]
+settings = { model: claude.model, instructions: "Be concise.", max_output_tokens: 600 }
+result = claude.chat_stream(history, tools: tools, **settings) { |text| print text }
+
+# One explicit, bounded continuation; no loop is performed by AI Lite.
+if result["stop_reason"] == "pause_turn"
+  history << result.fetch("assistant_message")
+  result = claude.chat(history, tools: tools, **settings)
+end
+raise result["error"] if result["error"]
+warn result["tool_errors"].inspect unless result.fetch("tool_errors", []).empty?
+```
+
+For `read_url(url: url, question: question)`, the exact initial recipe is:
+
+```ruby
+history = [{ role: "user", content: "Use the web_fetch tool to read this URL: #{url}\n\nQuestion: #{question}" }]
+tools = [{ type: "web_fetch_20250910", name: "web_fetch", max_uses: 1,
+           citations: { enabled: true } }]
+result = claude.chat_stream(history, tools: tools, max_output_tokens: 600) { |text| print text }
+```
+
+To continue a wrapper result, reconstruct its initial recipe using the exact
+original query or URL/question. Include the original domain/location/content
+controls, additional tools, model, instructions, and native options, then append
+the returned `assistant_message` unchanged. Do not invoke the wrapper again to
+resume: that starts a fresh request without the previous history. Streaming
+callbacks receive text only; the final envelope retains citations and tool blocks.
+
+`pause_turn` still sets `error` for compatibility; check `stop_reason` before
+raising if you intend to continue. A continuation is another potentially billable
+request. Bound further requests yourself, and handle application `tool_calls`
+explicitly. `max_tokens` indicates truncation, not a resumable server-tool pause.
+See [Claude stop reasons](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons).
 
 ## Shared return format
 

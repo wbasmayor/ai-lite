@@ -37,7 +37,7 @@ class PackageTest < Minitest::Test
             [:OpenAI, :Gemini, :Claude].each do |name|
               next unless AiLite.const_defined?(name, false)
               client = AiLite.const_get(name).new(api_key: "package-test-key")
-              methods = name == :Claude ? [:chat] : [:chat, :chat_stream, :embed, :image, :speak, :transcribe, :count_tokens, :configured_models]
+              methods = name == :Claude ? [:chat, :chat_stream, :count_tokens, :document_input, :read_url, :search_web] : [:chat, :chat_stream, :embed, :image, :speak, :transcribe, :count_tokens, :configured_models]
               methods.each do |method|
                 abort "Missing #{name}.#{method}" unless client.respond_to?(method)
               end
@@ -45,6 +45,9 @@ class PackageTest < Minitest::Test
               abort "Discovery mismatch" unless client.supported_methods == AiLite.const_get(name).supported_methods
               abort "Missing discovery" unless client.supports?(:chat)
               abort "Inspection leaked credentials" if client.inspect.include?("package-test-key")
+              if name == :Claude
+                abort "Invalid text document" unless client.document_input(text: "Package test").dig("source", "data") == "Package test"
+              end
               if name == :Gemini
                 abort "Missing media helper" unless client.pdf_input(url: "https://example.com/a.pdf")["type"] == "document"
               end

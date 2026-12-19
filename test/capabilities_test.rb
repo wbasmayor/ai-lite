@@ -23,7 +23,7 @@ class CapabilitiesTest < Minitest::Test
       end
       client = provider.new(api_key: "test")
       expected = %i[chat chat_stream count_tokens available_models model_available? configured_models check_configured_models]
-      expected += provider == AiLite::Claude ? %i[image_input pdf_input] : %i[embed image speak transcribe]
+      expected += provider == AiLite::Claude ? %i[image_input pdf_input document_input read_url search_web] : %i[embed image speak transcribe]
       expected += %i[moderate] if provider == AiLite::OpenAI
       expected += %i[youtube image_input pdf_input] if provider == AiLite::Gemini
       assert_equal expected.sort, provider.supported_methods.sort

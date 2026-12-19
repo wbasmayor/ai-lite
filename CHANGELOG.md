@@ -1,6 +1,19 @@
 # Changelog
 
-## 1.5.0 (unreleased)
+## 1.6.0 (unreleased)
+
+- Add Claude class/instance `document_input` for UTF-8 text and local plain-text
+  files, with optional titles/citations and no network or credentials required.
+- Add Claude `read_url` and `search_web` wrappers around `chat` using native
+  Anthropic server tools. Expose model, instructions, output-token limits, native
+  options, tool-use/domain controls, fetch content limits, and search location.
+- Add `stop_reason` and `tool_errors` to completed Claude chat/stream envelopes
+  while preserving existing error behavior, native citations, and replay blocks.
+  HTTP 200 web-tool failures are reported separately in `tool_errors`.
+- Extend capability discovery and document native streaming and explicit bounded
+  continuation. No automatic retries, continuation loop, or runtime dependencies.
+
+## 1.5.0 (2026-12-04)
 
 - Add local class/instance `supported_methods` and `supports?` discovery for all
   providers; checks describe implemented methods, not model or account access.

@@ -216,6 +216,7 @@ class ClaudeStreamingTest < Minitest::Test
     history = [{ role: "user", content: [
       @client.image_input(url: "https://example.com/image"),
       @client.pdf_input(url: "https://example.com/report"),
+      @client.document_input(text: "Notes", title: "Report", citations: true),
       { type: "text", text: "Describe these." }
     ] }]
     with_http([wire]) do |http|

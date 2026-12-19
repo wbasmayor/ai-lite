@@ -1,6 +1,39 @@
 class AiLite
   class Claude
     module Media
+      def document_input(text: nil, path: nil, title: nil, citations: nil)
+        unless text.nil? != path.nil?
+          raise ArgumentError, "Provide exactly one of text or path"
+        end
+        raise ArgumentError, "title must be a string" unless title.nil? || title.is_a?(String)
+        unless citations.nil? || citations == true || citations == false
+          raise ArgumentError, "citations must be true or false"
+        end
+        unless path.nil?
+          path = path.to_path if path.respond_to?(:to_path)
+          unless path.is_a?(String) && !path.strip.empty?
+            raise ArgumentError, "path must be a nonempty file path"
+          end
+          raise ArgumentError, "path must refer to a regular file" unless File.file?(path)
+          text = File.binread(path)
+        end
+        raise ArgumentError, "text must be a string" unless text.is_a?(String)
+        # Validate bytes as UTF-8 without changing the caller's string or transcoding files.
+        unless [Encoding::UTF_8, Encoding::US_ASCII, Encoding::ASCII_8BIT].include?(text.encoding)
+          raise ArgumentError, "text must be UTF-8"
+        end
+        data = text.dup.force_encoding(Encoding::UTF_8)
+        unless data.valid_encoding? && !data.strip.empty? && !data.include?("\u0000")
+          raise ArgumentError, "text must be nonempty, valid UTF-8 plain text"
+        end
+        block = { "type" => "document", "source" => {
+          "type" => "text", "media_type" => "text/plain", "data" => data
+        } }
+        block["title"] = title.dup unless title.nil?
+        block["citations"] = { "enabled" => citations } unless citations.nil?
+        block
+      end
+
       def image_input(path: nil, url: nil)
         { "type" => "image", "source" => media_source(path, url, {
           ".jpg" => "image/jpeg", ".jpeg" => "image/jpeg", ".png" => "image/png",

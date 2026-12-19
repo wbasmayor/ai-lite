@@ -95,6 +95,15 @@ class AiLite
         # Preserve every content block for stateless replay, including thinking signatures.
         result["tool_calls"] = calls unless error || calls.empty?
         result["assistant_message"] = { "role" => "assistant", "content" => blocks }
+        result["stop_reason"] = reason
+        # Server tools can fail inside HTTP 200. Keep the existing error contract:
+        # these failures are separate from transport, protocol, and stop errors.
+        result["tool_errors"] = blocks.each_with_object([]) do |part, errors|
+          next unless %w[web_fetch_tool_result web_search_tool_result].include?(part["type"])
+          failure = part["content"]
+          next unless failure.is_a?(Hash) && failure["type"] == "#{part['type']}_error"
+          errors << failure.merge("tool_use_id" => part["tool_use_id"])
+        end
         result
       end
     end

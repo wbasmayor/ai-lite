@@ -10,6 +10,7 @@ require_relative "claude/streaming"
 require_relative "claude/tokens"
 require_relative "claude/models"
 require_relative "claude/media"
+require_relative "claude/web"
 
 class AiLite
   class Claude
@@ -49,6 +50,14 @@ class AiLite
 
       def chat(message, **kwargs)
         client.chat(message, **kwargs)
+      end
+
+      def read_url(**kwargs)
+        client.read_url(**kwargs)
+      end
+
+      def search_web(**kwargs)
+        client.search_web(**kwargs)
       end
     end
 

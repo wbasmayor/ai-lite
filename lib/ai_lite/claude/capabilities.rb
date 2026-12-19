@@ -1,7 +1,7 @@
 class AiLite
   class Claude
     module Capabilities
-      METHODS = %i[chat chat_stream count_tokens available_models model_available? configured_models check_configured_models image_input pdf_input].freeze
+      METHODS = %i[chat chat_stream count_tokens available_models model_available? configured_models check_configured_models image_input pdf_input document_input read_url search_web].freeze
       private_constant :METHODS
 
       def supported_methods

@@ -182,7 +182,7 @@ class TokenCountingTest < Minitest::Test
              { role: "assistant", content: [{ type: "thinking", thinking: "reason", signature: "sig" },
                { type: "tool_use", id: "a", name: "lookup", input: {} }] },
              { role: "user", content: [{ type: "tool_result", tool_use_id: "a", content: "done" },
-               { type: "document", source: { type: "text", media_type: "text/plain", data: "Document" } }] }]
+               client.document_input(text: "Document", title: "Notes", citations: true)] }]
     options = { "model" => "ignored", messages: [], system: "ignored",
                 tools: [{ name: "lookup", input_schema: { type: "object" } }],
                 thinking: { type: "disabled" } }
